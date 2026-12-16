@@ -1,0 +1,82 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+use std::fs;
+use std::path::PathBuf;
+
+fn manifest_dir() -> PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("crates/neoethos-search"))
+}
+
+fn read(relative: &str) -> String {
+    fs::read_to_string(manifest_dir().join(relative))
+        .unwrap_or_else(|error| panic!("read {relative}: {error}"))
+}
+
+fn normalized(source: &str) -> String {
+    source.chars().filter(|ch| !ch.is_whitespace()).collect()
+}
+
+#[test]
+fn retired_cubecl_device_override_is_removed() {
+    let eval = normalized(&read("src/eval.rs"));
+    assert!(
+        !eval.contains("letdevice_override="),
+        "the detached CubeCL device override must not survive the run-bound route migration"
+    );
+}
+
+#[test]
+fn obsolete_pre_run_native_submission_ceiling_is_removed() {
+    let adapter = read("src/gpu_native/prototype_b_population_eval.rs");
+    assert!(
+        !adapter.contains("pub(crate) fn submission_ceiling("),
+        "sizing without the sealed run ordinal is obsolete; exact rebatching lives in evaluation"
+    );
+}
+
+#[test]
+fn obsolete_blind_batch_constant_and_its_test_are_removed() {
+    let adapter = read("src/gpu_native/prototype_b_population_eval.rs");
+    for token in [
+        "const CONSERVATIVE_BATCH",
+        "fn the_blind_batch_is_small_enough_for_any_card",
+    ] {
+        assert!(
+            !adapter.contains(token),
+            "obsolete no-ordinal blind sizing remains active: {token}"
+        );
+    }
+}
+
+#[test]
+fn host_v1_execution_run_has_no_resident_v3_shape_or_session_state() {
+    let evidence = read("src/population_execution_evidence_v1.rs");
+    for signature in [
+        "pub(crate) struct ExactPopulationExecutionRunV1<'a> {",
+        "pub(crate) struct ExactPopulationEvaluationV1<'a> {",
+    ] {
+        let (_, shape) = evidence.split_once(signature).expect("host V1 state");
+        let (shape, _) = shape.split_once("\n}").expect("host V1 state boundary");
+        let shape = normalized(shape);
+        for token in [
+            "resident_feature_store_session_v3",
+            "parent_feature_count",
+            "ResidentPopulationSessionV3",
+        ] {
+            assert!(
+                !shape.contains(token),
+                "host V1 execution still carries standalone resident V3 state: {token}"
+            );
+        }
+    }
+}
+
+#[test]
+fn retired_prototype_b_card_presence_helper_is_removed() {
+    let eval = normalized(&read("src/eval.rs"));
+    assert!(
+        !eval.contains("prototype_b_card_present()"),
+        "card presence must come from the sealed run probe, not a detached helper"
+    );
+}

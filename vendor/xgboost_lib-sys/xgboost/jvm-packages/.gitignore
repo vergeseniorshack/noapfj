@@ -1,0 +1,6 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+build.sh
+xgboost4j-tester/pom.xml
+xgboost4j-tester/iris.csv
+dependency-reduced-pom.xml
+.factorypath
